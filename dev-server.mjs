@@ -1,5 +1,5 @@
 // Zero-dependency local dev server: serves /public and runs /api/search like the serverless function.
-// Usage: cp .env.example .env  (fill it in)  →  npm run dev  →  open http://127.0.0.1:3000
+// Usage: copy .env.example to .env (fill it in)  →  npm run dev  →  open http://127.0.0.1:3000
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
@@ -55,7 +55,7 @@ const server = createServer(async (req, res) => {
 
   try {
     const data = await readFile(filePath);
-    res.writeHead(200, { 'Content-Type': TYPES[extname(filePath)] || 'application/octet-stream' });
+    res.writeHead(200, { 'Content-Type': TYPES[extname(filePath)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(data);
   } catch {
     res.writeHead(404, { 'Content-Type': 'text/plain' });
@@ -65,7 +65,7 @@ const server = createServer(async (req, res) => {
 
 const port = Number(process.env.PORT) || 3000;
 server.listen(port, '127.0.0.1', () => {
-  console.log(`Tunecode running at http://127.0.0.1:${port}`);
+  console.log(`ISRC Copy running at http://127.0.0.1:${port}`);
   if (!process.env.SPOTIFY_CLIENT_ID || !process.env.SPOTIFY_CLIENT_SECRET) {
     console.warn('⚠  SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET missing. Copy .env.example to .env and fill them in.');
   }

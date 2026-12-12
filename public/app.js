@@ -1,20 +1,39 @@
 import { t, applyTranslations } from './i18n.js';
+import { togglePreview, onPreviewChange, previewState } from './preview.js';
 
 const DEBOUNCE_MS = 400;
 const CLIENT_TIMEOUT_MS = 12000;
 const COPIED_RESET_MS = 2000;
+const HISTORY_KEY = 'isrc-copy-history';
+const HISTORY_MAX = 20;
+const DEFAULT_HERO = '#1f6b3a';
+// Header gradient colours (picked per top result, like a music app's colourful headers).
+const HERO_COLORS = ['#1e3264', '#e8115b', '#148a08', '#8d67ab', '#e13300', '#27856a', '#509bf5', '#af2896', '#ba5d07', '#477d95', '#7358ff', '#d84000'];
 
-const form = document.getElementById('search-form');
-const input = document.getElementById('q');
-const clearBtn = document.getElementById('clear');
-const statusEl = document.getElementById('status');
-const resultsEl = document.getElementById('results');
-const template = document.getElementById('card-template');
-const spotifyLogo = document.getElementById('spotify-logo');
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+const form = $('#search-form');
+const input = $('#q');
+const clearBtn = $('#clear');
+const statusEl = $('#status');
+const resultsEl = $('#results');
+const topResultEl = $('#top-result');
+const topTitleEl = $('#top-title');
+const versionsEl = $('#versions');
+const versionsTitleEl = $('#versions-title');
+const mainEl = $('#main');
+const topbar = $('.topbar');
+const sentinel = $('#scroll-sentinel');
+const player = $('#player');
+const spotifyLogo = $('#spotify-logo');
 
 let debounceTimer = null;
 let controller = null;
 let lastQuery = '';
+let currentResults = [];
+let playerItem = null;
+let history = loadHistory();
 const cache = new Map(); // in-memory cache for this visit: query -> response data
 
 // Same rule as the server: is this a Spotify track link / URI?
@@ -22,16 +41,23 @@ const TRACK_LINK_RE =
   /^(?:https?:\/\/)?(?:open|play)\.spotify\.com\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?(?:embed\/)?track\/[A-Za-z0-9]{22}/i;
 const isTrackLink = (s) => TRACK_LINK_RE.test(s) || /^spotify:track:[A-Za-z0-9]{22}$/.test(s);
 
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
 /* Setup                                                               */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
 
 applyTranslations();
+renderHistory();
+if (history[0]) showPlayer(history[0]);
 
-// Hide the logo slot until you add the official Spotify logo file (see README).
+// Hide the logo slot until the official Spotify logo file is added (see README).
 const hideLogo = () => { spotifyLogo.hidden = true; };
 spotifyLogo.addEventListener('error', hideLogo);
 if (spotifyLogo.complete && spotifyLogo.naturalWidth === 0) hideLogo();
+
+// Solid top bar once the user scrolls (works for page scroll and the desktop panel scroll).
+new IntersectionObserver(([entry]) => {
+  topbar.classList.toggle('scrolled', !entry.isIntersecting);
+}).observe(sentinel);
 
 input.addEventListener('input', () => {
   updateClearButton();
@@ -40,12 +66,7 @@ input.addEventListener('input', () => {
 
   if (isTrackLink(value)) return runSearch(value); // pasted link: no need to wait
   if (value.length < 2) {
-    cancelInFlight();
-    lastQuery = '';
-    resultsEl.replaceChildren();
-    setStatus(value.length === 0 ? t('idle') : '');
-    setHero(value.length === 0);
-    syncUrl('');
+    if (value.length === 0) goIdle();
     return;
   }
   debounceTimer = setTimeout(() => runSearch(value), DEBOUNCE_MS);
@@ -55,24 +76,69 @@ form.addEventListener('submit', (event) => {
   event.preventDefault();
   clearTimeout(debounceTimer);
   const value = input.value.trim();
-  if (value.length < 2) return setStatus(t('error_query_too_short'), 'error');
+  if (value.length < 2) return showError('query_too_short');
   input.blur(); // hides the keyboard on phones so the results are visible
   runSearch(value, { force: true });
 });
 
 clearBtn.addEventListener('click', () => {
   input.value = '';
-  input.dispatchEvent(new Event('input'));
+  updateClearButton();
+  goIdle();
   input.focus();
 });
 
-// Event delegation for Copy and Retry buttons.
-resultsEl.addEventListener('click', (event) => {
-  const btn = event.target.closest('.copy-btn');
-  if (btn && !btn.disabled) handleCopy(btn);
-});
-statusEl.addEventListener('click', (event) => {
+$('#player-close').addEventListener('click', hidePlayer);
+
+// One click handler for every button in the app.
+document.addEventListener('click', (event) => {
+  const playBtn = event.target.closest('[data-play-key]');
+  if (playBtn) {
+    togglePreview(resolveItem(playBtn.dataset.playKey));
+    return;
+  }
+  const copyBtn = event.target.closest('[data-copy-key]');
+  if (copyBtn && !copyBtn.disabled) {
+    handleCopy(copyBtn);
+    return;
+  }
+  const tryChip = event.target.closest('[data-try]');
+  if (tryChip) {
+    input.value = tryChip.dataset.try;
+    updateClearButton();
+    runSearch(input.value, { force: true });
+    return;
+  }
+  if (event.target.closest('[data-go-home]')) {
+    event.preventDefault();
+    input.value = '';
+    updateClearButton();
+    goIdle();
+    return;
+  }
+  if (event.target.closest('[data-focus-search]')) {
+    input.focus();
+    input.select();
+    return;
+  }
+  if (event.target.closest('[data-clear-history]')) {
+    history = [];
+    saveHistory();
+    renderHistory();
+    hidePlayer();
+    return;
+  }
   if (event.target.closest('.retry-btn')) runSearch(input.value.trim(), { force: true });
+});
+
+// Keyboard shortcut: "/" or Ctrl/Cmd+K focuses the search bar.
+document.addEventListener('keydown', (event) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  if ((event.key === '/' && !typing) || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')) {
+    event.preventDefault();
+    input.focus();
+    input.select();
+  }
 });
 
 // Start from ?q= if the page was shared with a search.
@@ -81,17 +147,27 @@ if (initialQuery) {
   input.value = initialQuery;
   updateClearButton();
   runSearch(initialQuery.trim());
-} else {
-  setStatus(t('idle'));
 }
 
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
 /* Search                                                              */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
 
 function cancelInFlight() {
   if (controller) controller.abort();
   controller = null;
+}
+
+function goIdle() {
+  clearTimeout(debounceTimer);
+  cancelInFlight();
+  lastQuery = '';
+  currentResults = [];
+  document.body.classList.remove('has-results');
+  resultsEl.hidden = true;
+  setStatus('');
+  setHeroColor(DEFAULT_HERO);
+  syncUrl('');
 }
 
 async function runSearch(query, { force = false } = {}) {
@@ -101,7 +177,6 @@ async function runSearch(query, { force = false } = {}) {
   syncUrl(query);
 
   if (cache.has(query)) return render(cache.get(query), query);
-
   if (!navigator.onLine) return showError('offline');
 
   cancelInFlight();
@@ -121,12 +196,10 @@ async function runSearch(query, { force = false } = {}) {
 
     if (thisController !== controller) return; // a newer search has started
 
-    if (!res.ok || !data) {
-      return showError(data?.error || 'generic', data?.retryAfter);
-    }
+    if (!res.ok || !data) return showError(data?.error || 'generic', data?.retryAfter);
     cache.set(query, data);
     render(data, query);
-  } catch (err) {
+  } catch {
     if (thisController !== controller) return; // aborted because the user kept typing
     if (thisController.signal.reason === 'timeout') return showError('timeout');
     showError(navigator.onLine ? 'generic' : 'offline');
@@ -136,21 +209,25 @@ async function runSearch(query, { force = false } = {}) {
   }
 }
 
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
 /* Rendering                                                           */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
 
-function setHero(show) {
-  document.body.classList.toggle('has-results', !show);
-}
-
-function setStatus(message, kind = 'info', { retry = false } = {}) {
+function setStatus(message, kind = 'info', { title = '', retry = false } = {}) {
   statusEl.className = `status status-${kind}`;
   statusEl.replaceChildren();
-  if (!message) return;
-  const p = document.createElement('p');
-  p.textContent = message;
-  statusEl.append(p);
+  if (!message && !title) return;
+  if (title) {
+    const h = document.createElement('p');
+    h.className = 'status-title';
+    h.textContent = title;
+    statusEl.append(h);
+  }
+  if (message) {
+    const p = document.createElement('p');
+    p.textContent = message;
+    statusEl.append(p);
+  }
   if (retry) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -160,24 +237,45 @@ function setStatus(message, kind = 'info', { retry = false } = {}) {
   }
 }
 
+function setHeroColor(color) {
+  mainEl.style.setProperty('--hero', color);
+}
+
+function colorFor(seed) {
+  let h = 0;
+  for (const ch of String(seed)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return HERO_COLORS[h % HERO_COLORS.length];
+}
+
 function showLoading() {
-  setHero(false);
-  setStatus(t('loading'), 'loading');
+  document.body.classList.add('has-results');
+  setStatus('');
+  statusEl.textContent = t('loading');
+  statusEl.className = 'status visually-hidden';
+  resultsEl.hidden = false;
   resultsEl.setAttribute('aria-busy', 'true');
-  const skeletons = Array.from({ length: 3 }, () => {
+  topTitleEl.textContent = t('top_result');
+  versionsTitleEl.textContent = t('other_versions');
+
+  const sk = document.createElement('div');
+  sk.className = 'top-card skeleton';
+  sk.setAttribute('aria-hidden', 'true');
+  sk.innerHTML = '<div class="sk sk-cover-lg"></div><div class="sk sk-line wide"></div><div class="sk sk-line short"></div><div class="sk sk-btn"></div>';
+  topResultEl.replaceChildren(sk);
+
+  versionsEl.replaceChildren(...Array.from({ length: 4 }, () => {
     const li = document.createElement('li');
-    li.className = 'card skeleton';
+    li.className = 'row skeleton';
     li.setAttribute('aria-hidden', 'true');
-    li.innerHTML = '<div class="sk-row"><div class="sk sk-cover"></div><div class="sk-lines"><div class="sk sk-line"></div><div class="sk sk-line short"></div></div></div><div class="sk sk-btn"></div>';
+    li.innerHTML = '<span></span><div class="sk sk-cover"></div><div class="sk-lines"><div class="sk sk-line"></div><div class="sk sk-line short"></div></div>';
     return li;
-  });
-  resultsEl.replaceChildren(...skeletons);
+  }));
 }
 
 function showError(code, retryAfter) {
-  setHero(false);
+  document.body.classList.add('has-results');
+  resultsEl.hidden = true;
   resultsEl.removeAttribute('aria-busy');
-  resultsEl.replaceChildren();
   const key = `error_${code}`;
   const known = t(key) !== key;
   const message = known ? t(key, { s: Math.min(Number(retryAfter) || 30, 600) }) : t('error_generic');
@@ -186,114 +284,263 @@ function showError(code, retryAfter) {
 }
 
 function render(data, query) {
-  setHero(false);
+  document.body.classList.add('has-results');
   resultsEl.removeAttribute('aria-busy');
-  const results = Array.isArray(data.results) ? data.results : [];
+  currentResults = Array.isArray(data.results) ? data.results : [];
 
-  if (results.length === 0) {
-    resultsEl.replaceChildren();
-    return setStatus(t('empty', { q: query }), 'empty');
+  if (currentResults.length === 0) {
+    resultsEl.hidden = true;
+    setHeroColor(DEFAULT_HERO);
+    return setStatus(t('empty'), 'empty', { title: t('empty_title', { q: query }) });
   }
 
-  setStatus(data.mode === 'link' ? t('results_link') : t('results_count', { n: results.length }), 'heading');
-  resultsEl.replaceChildren(...results.map(buildCard));
+  setStatus('');
+  resultsEl.hidden = false;
+  const [top, ...others] = currentResults;
+  setHeroColor(colorFor(top.id || top.title));
+
+  topTitleEl.textContent = data.mode === 'link' ? t('from_link_title') : t('top_result');
+  topResultEl.replaceChildren(buildTopCard(top));
+  queueMicrotask(syncPlayButtons);
+
+  versionsTitleEl.textContent = t('other_versions');
+  if (others.length) {
+    versionsEl.replaceChildren(...others.map((item, i) => buildRow(item, i + 1)));
+  } else {
+    const li = document.createElement('li');
+    li.className = 'list-empty';
+    li.textContent = t('no_other_versions');
+    versionsEl.replaceChildren(li);
+  }
 }
 
-function buildCard(item) {
-  const node = template.content.firstElementChild.cloneNode(true);
+function fromTemplate(id) {
+  const node = document.getElementById(id).content.firstElementChild.cloneNode(true);
+  applyTranslations(node);
+  return node;
+}
 
-  const coverLink = node.querySelector('.cover');
-  const img = node.querySelector('.cover img');
-  coverLink.href = item.url;
-  coverLink.setAttribute('aria-label', `${t('open_spotify')}: ${item.title}`);
-  if (item.image) {
-    img.src = item.image;
-    img.alt = t('cover_alt', { album: item.album });
-  } else {
-    img.remove();
+function setCover(cover, img, item, key) {
+  if (item.image) img.src = item.image;
+  else img.remove();
+  const play = cover.querySelector('.play-btn');
+  if (play) {
+    play.dataset.playKey = key;
+    play.dataset.trackId = item.id;
+    play.dataset.title = item.title;
   }
+}
 
-  node.querySelector('.title').textContent = item.title;
-  node.querySelector('.artist').textContent = item.artists;
-  node.querySelector('.album').textContent = [item.album, item.year].filter(Boolean).join(' • ');
-
-  const chips = node.querySelector('.chips');
-  for (const key of item.labels || []) {
+function addChips(container, labels, { skip = [] } = {}) {
+  for (const key of labels || []) {
+    if (skip.includes(key)) continue;
     const text = t(`label_${key}`);
     if (text === `label_${key}`) continue; // unknown label key
-    const li = document.createElement('li');
-    li.className = `chip chip-${key}`;
-    li.textContent = text;
-    chips.append(li);
+    const el = document.createElement(container.tagName === 'UL' ? 'li' : 'span');
+    el.className = `chip chip-${key}`;
+    el.textContent = text;
+    container.append(el);
   }
+}
 
-  node.querySelector('.code-label').textContent = t('isrc_label');
-  const code = node.querySelector('.code');
-  const btn = node.querySelector('.copy-btn');
-  const label = node.querySelector('.copy-label');
-
+function setupCopyButton(btn, item, key, codeEls) {
+  const label = btn.querySelector('.copy-label');
   if (item.copyText) {
-    code.textContent = item.copyText;
+    codeEls.forEach((el) => { el.textContent = item.copyText; });
     label.textContent = t('copy');
-    btn.dataset.copy = item.copyText;
+    btn.dataset.copyKey = key;
     btn.setAttribute('aria-label', t('copy_aria', { code: item.copyText, title: item.title }));
   } else {
-    code.textContent = '—';
+    codeEls.forEach((el) => { el.textContent = '—'; });
     label.textContent = t('no_isrc');
     btn.disabled = true;
   }
+}
 
-  const spotifyLink = node.querySelector('.spotify-link');
-  spotifyLink.href = item.url;
-  spotifyLink.textContent = `${t('open_spotify')} ↗`;
+function buildTopCard(item) {
+  const node = fromTemplate('top-template');
+  setCover(node.querySelector('.top-cover'), node.querySelector('.top-cover img'), item, 'r:0');
 
+  const titleLink = node.querySelector('.title-link');
+  titleLink.href = item.url;
+  titleLink.textContent = item.title;
+
+  node.querySelector('.artist').textContent = item.artists;
+  node.querySelector('.album').textContent = [item.album, item.year].filter(Boolean).join(' • ');
+  addChips(node.querySelector('.chips'), item.labels);
+
+  setupCopyButton(node.querySelector('.copy-btn'), item, 'r:0', [node.querySelector('.code')]);
+
+  const link = node.querySelector('.spotify-link');
+  link.href = item.url;
+  link.textContent = `${t('open_spotify')} ↗`;
+  return node;
+}
+
+function buildRow(item, index) {
+  const node = fromTemplate('row-template');
+  node.style.setProperty('--i', index);
+  node.querySelector('.row-num').textContent = index + 1;
+  setCover(node.querySelector('.row-cover'), node.querySelector('.row-cover img'), item, `r:${index}`);
+
+  const titleLink = node.querySelector('.row-title');
+  titleLink.href = item.url;
+  titleLink.textContent = item.title;
+  titleLink.title = `${t('open_spotify')}: ${item.title}`;
+
+  addChips(node.querySelector('.row-tags'), item.labels, { skip: ['album'] });
+  node.querySelector('.artist').textContent = item.artists;
+  node.querySelector('.row-album').textContent = [item.album, item.year].filter(Boolean).join(' • ');
+
+  setupCopyButton(node.querySelector('.copy-btn'), item, `r:${index}`, $$('.code', node));
   return node;
 }
 
 function updateClearButton() {
   clearBtn.hidden = input.value.length === 0;
+  form.classList.toggle('has-value', input.value.length > 0);
 }
+
+/* Keep every play button in sync with the preview player. */
+function syncPlayButtons(state = previewState()) {
+  $$('.play-btn[data-track-id]').forEach((btn) => {
+    const active = btn.dataset.trackId === state.id;
+    const playing = active && state.playing;
+    btn.classList.toggle('is-active', active);
+    btn.classList.toggle('is-playing', playing);
+    btn.setAttribute('aria-pressed', String(playing));
+    btn.setAttribute('aria-label', t(playing ? 'pause_preview' : 'play_preview', { title: btn.dataset.title }));
+    btn.closest('[data-card]')?.classList.toggle('is-previewing', active);
+  });
+}
+onPreviewChange(syncPlayButtons);
 
 function syncUrl(query) {
   const url = new URL(location.href);
   if (query) url.searchParams.set('q', query);
   else url.searchParams.delete('q');
-  history.replaceState(null, '', url);
+  history_replace(url);
+}
+function history_replace(url) {
+  try { window.history.replaceState(null, '', url); } catch { /* ignore */ }
 }
 
-/* ------------------------------------------------------------------ */
-/* Copy to clipboard (modern API + fallback for older mobile browsers) */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
+/* Recently copied (stored only on this device)                        */
+/* ================================================================== */
 
-async function handleCopy(btn) {
-  const text = btn.dataset.copy;
-  const card = btn.closest('.card');
-  const ok = await copyText(text);
-  const label = btn.querySelector('.copy-label');
-
-  if (ok) {
-    resultsEl.querySelectorAll('.card.is-copied').forEach((c) => c.classList.remove('is-copied'));
-    card.classList.add('is-copied');
-    btn.classList.add('copied');
-    label.textContent = t('copied');
-    showToast(t('copied_announce', { code: text }));
-    if (navigator.vibrate) navigator.vibrate(30);
-    clearTimeout(btn._resetTimer);
-    btn._resetTimer = setTimeout(() => {
-      btn.classList.remove('copied');
-      label.textContent = t('copy');
-    }, COPIED_RESET_MS);
-  } else {
-    // Last resort: select the code so the user can long-press → Copy.
-    selectElementText(card.querySelector('.code'));
-    setStatus(t('copy_failed'), 'error');
+function loadHistory() {
+  try {
+    const list = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    return Array.isArray(list) ? list.filter((x) => x && typeof x.copyText === 'string').slice(0, HISTORY_MAX) : [];
+  } catch {
+    return [];
   }
 }
 
-// Small toast at the bottom of the screen (announced to screen readers).
+function saveHistory() {
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch { /* storage full/blocked */ }
+}
+
+function addToHistory(item) {
+  const entry = {
+    id: item.id, title: item.title, artists: item.artists,
+    image: item.image, url: item.url, copyText: item.copyText,
+  };
+  history = [entry, ...history.filter((h) => h.copyText !== entry.copyText)].slice(0, HISTORY_MAX);
+  saveHistory();
+  renderHistory();
+}
+
+function renderHistory() {
+  const has = history.length > 0;
+  $$('[data-history-list]').forEach((list) => {
+    list.replaceChildren(...history.map((h, i) => {
+      const li = fromTemplate('history-template');
+      const btn = li.querySelector('.history-item');
+      btn.dataset.copyKey = `h:${i}`;
+      btn.setAttribute('aria-label', t('copy_aria', { code: h.copyText, title: h.title }));
+      const img = li.querySelector('img');
+      if (h.image) img.src = h.image; else img.remove();
+      li.querySelector('.history-title').textContent = h.title;
+      li.querySelector('.history-sub').textContent = `${h.artists} · ${h.copyText}`;
+      return li;
+    }));
+  });
+  $$('[data-history-empty]').forEach((el) => { el.hidden = has; });
+  $$('[data-clear-history]').forEach((el) => { el.hidden = !has; });
+  document.body.classList.toggle('has-history', has);
+}
+
+/* ================================================================== */
+/* "Now copied" bar                                                    */
+/* ================================================================== */
+
+function showPlayer(item) {
+  playerItem = item;
+  const img = $('.player-cover img', player);
+  if (item.image) { img.src = item.image; img.hidden = false; } else { img.hidden = true; }
+  $('.player-title', player).textContent = item.title;
+  $('.player-artist', player).textContent = item.artists;
+  $('.player-code', player).textContent = item.copyText;
+  player.hidden = false;
+  document.body.classList.add('has-player');
+}
+
+function hidePlayer() {
+  player.hidden = true;
+  playerItem = null;
+  document.body.classList.remove('has-player');
+}
+
+/* ================================================================== */
+/* Copy to clipboard (modern API + fallback for older mobile browsers) */
+/* ================================================================== */
+
+function resolveItem(key) {
+  if (key === 'p') return playerItem;
+  const [type, n] = String(key).split(':');
+  if (type === 'r') return currentResults[Number(n)];
+  if (type === 'h') return history[Number(n)];
+  return null;
+}
+
+async function handleCopy(btn) {
+  const item = resolveItem(btn.dataset.copyKey);
+  if (!item?.copyText) return;
+
+  const ok = await copyText(item.copyText);
+  if (!ok) {
+    selectElementText(btn.closest('[data-card]')?.querySelector('.code'));
+    showToast(t('copy_failed'), true);
+    return;
+  }
+
+  flashCopied(btn);
+  $$('.is-copied').forEach((el) => el.classList.remove('is-copied'));
+  btn.closest('[data-card]')?.classList.add('is-copied');
+  showToast(t('copied_announce', { code: item.copyText }));
+  if (navigator.vibrate) navigator.vibrate(30);
+
+  addToHistory(item);
+  showPlayer(item);
+}
+
+function flashCopied(btn) {
+  const label = btn.querySelector('.copy-label');
+  if (label && !btn.dataset.label) btn.dataset.label = label.textContent;
+  btn.classList.add('copied');
+  if (label) label.textContent = t('copied');
+  clearTimeout(btn._resetTimer);
+  btn._resetTimer = setTimeout(() => {
+    btn.classList.remove('copied');
+    if (label) label.textContent = btn.dataset.label;
+  }, COPIED_RESET_MS);
+}
+
 let toastEl = null;
 let toastTimer = null;
-function showToast(message) {
+function showToast(message, isError = false) {
   if (!toastEl) {
     toastEl = document.createElement('div');
     toastEl.className = 'toast';
@@ -302,9 +549,10 @@ function showToast(message) {
     document.body.append(toastEl);
   }
   toastEl.textContent = message;
+  toastEl.classList.toggle('toast-error', isError);
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), isError ? 4000 : 2400);
 }
 
 async function copyText(text) {

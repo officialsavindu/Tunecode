@@ -5,26 +5,43 @@
 
 export const STRINGS = {
   en: {
-    app_name: 'Tunecode',
+    app_name: 'ISRC Copy',
+    nav_home: 'Home',
+    nav_search: 'Search',
+
     eyebrow: 'Instagram music · Sri Lanka',
     hero_1: 'Find the song.',
     hero_2: 'Copy the code.',
     tagline: "Search any song or paste a Spotify link. Tap Copy, then paste it into Instagram's music search.",
+    try_label: 'Try',
+    step1_title: 'Search',
+    step1_text: 'Type a song or artist, or paste a Spotify track link.',
+    step2_title: 'Copy',
+    step2_text: 'Tap Copy. You get isrc:CODE, ready to paste.',
+    step3_title: 'Paste in Instagram',
+    step3_text: 'Open music search in a Story, Reel or post and paste.',
+
     search_label: 'Song, artist or Spotify link',
     search_placeholder: 'Song, artist or Spotify link',
     clear: 'Clear search',
     note: 'Not every song is available on Instagram. If one code does not work, try another version.',
 
-    howto_title: 'How to use it on Instagram',
-    howto_1: 'Search for your song, or paste a Spotify track link.',
-    howto_2: 'Tap Copy on the version you want.',
-    howto_3: 'In Instagram, open the music search (Story, Reel or post), paste and search.',
+    recent_title: 'Recently copied',
+    recent_clear: 'Clear',
+    recent_empty_title: 'Nothing copied yet',
+    recent_empty: 'Songs you copy will show up here, so you can copy them again fast.',
 
-    idle: '',
+    top_result: 'Top result',
+    from_link_title: 'From your link',
+    other_versions: 'Other versions',
+    no_other_versions: 'No other versions found for this song.',
+    col_title: 'Title',
+    col_album: 'Album',
+    col_isrc: 'ISRC code',
+
     loading: 'Searching…',
-    results_count: 'Top results',
-    results_link: 'From your link + other versions',
-    empty: 'No songs found for "{q}". Check the spelling or try the artist name.',
+    empty_title: 'No songs found for "{q}"',
+    empty: 'Check the spelling, try fewer words, or search the artist name.',
     retry: 'Try again',
 
     error_query_too_short: 'Type at least 2 characters.',
@@ -38,14 +55,21 @@ export const STRINGS = {
     error_generic: 'Something went wrong. Please try again.',
 
     isrc_label: 'ISRC',
-    no_isrc: 'No ISRC available for this version',
+    no_isrc: 'No ISRC',
     copy: 'Copy',
+    copy_again: 'Copy again',
     copied: 'Copied!',
-    copy_failed: 'Could not copy automatically. Press and hold the code above to copy it.',
+    copy_failed: 'Could not copy automatically. Press and hold the code to copy it.',
     copy_aria: 'Copy {code} for {title}',
     copied_announce: 'Copied {code} — now paste it in Instagram',
     open_spotify: 'Open in Spotify',
-    cover_alt: 'Cover art for {album}',
+    play_preview: 'Play preview of {title}',
+    pause_preview: 'Pause preview of {title}',
+    preview_title: 'Preview',
+    preview_hint: "Short preview · full song if you're logged in to Spotify",
+    close_preview: 'Close preview',
+    player_hint: "Paste it in Instagram's music search",
+    dismiss: 'Dismiss',
 
     label_best_match: 'Best match',
     label_from_link: 'From your link',
@@ -66,7 +90,7 @@ export const STRINGS = {
     label_explicit: 'E',
 
     attribution: 'Song data and cover art provided by Spotify.',
-    disclaimer: 'Tunecode is not affiliated with Spotify or Instagram.',
+    disclaimer: 'ISRC Copy is not affiliated with Spotify or Instagram.',
   },
   si: {
     // සිංහල — add translations here, using the same keys as `en`.
@@ -80,8 +104,8 @@ function detectLanguage() {
   const fromUrl = new URLSearchParams(location.search).get('lang');
   let saved = null;
   try {
-    if (fromUrl && STRINGS[fromUrl]) localStorage.setItem('tunecode-lang', fromUrl);
-    saved = localStorage.getItem('tunecode-lang');
+    if (fromUrl && STRINGS[fromUrl]) localStorage.setItem('isrc-copy-lang', fromUrl);
+    saved = localStorage.getItem('isrc-copy-lang');
   } catch { /* storage blocked: ignore */ }
   const choice = fromUrl || saved || 'en';
   return STRINGS[choice] ? choice : 'en';
@@ -89,7 +113,7 @@ function detectLanguage() {
 
 export const lang = detectLanguage();
 
-/** t('empty', { q: 'abc' }) → 'No songs found for "abc"…' */
+/** t('empty_title', { q: 'abc' }) → 'No songs found for "abc"' */
 export function t(key, vars = {}) {
   const template = STRINGS[lang]?.[key] ?? STRINGS.en[key] ?? key;
   return template.replace(/\{(\w+)\}/g, (_, name) => (vars[name] ?? '').toString());
@@ -97,7 +121,7 @@ export function t(key, vars = {}) {
 
 /** Fills elements marked with data-i18n, data-i18n-placeholder and data-i18n-aria-label. */
 export function applyTranslations(root = document) {
-  document.documentElement.lang = lang;
+  if (root === document) document.documentElement.lang = lang;
   root.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   root.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   root.querySelectorAll('[data-i18n-aria-label]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel)); });

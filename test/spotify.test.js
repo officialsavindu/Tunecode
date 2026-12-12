@@ -60,7 +60,7 @@ test('dedupes by ISRC, drops tracks without ISRC, caps at 5', () => {
 
 let calls;
 beforeEach(() => {
-  calls = { token: 0, api: [] };
+  calls = { token: 0 };
   resetTokenCache();
   process.env.SPOTIFY_CLIENT_ID = 'id';
   process.env.SPOTIFY_CLIENT_SECRET = 'secret';
@@ -71,7 +71,6 @@ beforeEach(() => {
       assert.match(opts.headers.Authorization, /^Basic /);
       return Response.json({ access_token: 'tok', expires_in: 3600 });
     }
-    calls.api.push(u);
     const { pathname, searchParams } = new URL(u);
     if (pathname === '/v1/search') {
       assert.equal(searchParams.get('limit'), '10');

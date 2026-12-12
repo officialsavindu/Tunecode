@@ -3,90 +3,253 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Tunecode – Find a song's ISRC for Instagram</title>
+  <title>ISRC Copy – Find a song's ISRC for Instagram</title>
   <meta name="description" content="Search a song or paste a Spotify link, then copy its ISRC in the isrc: format Instagram's music search understands." />
   <meta name="color-scheme" content="dark light" />
-  <meta name="theme-color" content="#121212" />
+  <meta name="theme-color" content="#000000" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://i.scdn.co" crossorigin />
   <link rel="stylesheet" href="/styles.css" />
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <header class="top">
-    <div class="wrap">
-      <div class="brand">
-        <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
-        <h1 data-i18n="app_name">Tunecode</h1>
+  <div class="app">
+
+    <!-- ============ Sidebar (desktop) ============ -->
+    <aside class="sidebar" aria-label="Sidebar">
+      <div class="panel nav-panel">
+        <a class="brand" href="/" data-go-home>
+          <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+          <span class="brand-name" data-i18n="app_name">ISRC Copy</span>
+        </a>
+        <nav class="nav">
+          <button type="button" class="nav-item is-active" data-go-home>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 10.5V21h7v-6h5v6h7V10.5L12 3Z"/></svg>
+            <span data-i18n="nav_home">Home</span>
+          </button>
+          <button type="button" class="nav-item" data-focus-search>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.95 12.07l4.24 4.24-1.42 1.42-4.24-4.24A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>
+            <span data-i18n="nav_search">Search</span>
+          </button>
+        </nav>
       </div>
 
-      <form id="search-form" class="search" role="search" autocomplete="off">
-        <label for="q" class="visually-hidden" data-i18n="search_label">Song, artist or Spotify link</label>
-        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.95 12.07l4.24 4.24-1.42 1.42-4.24-4.24A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>
-        <input id="q" name="q" type="search" inputmode="search" enterkeyhint="search"
-               autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200"
-               data-i18n-placeholder="search_placeholder" placeholder="What do you want to post?" />
-        <button id="clear" class="clear" type="button" hidden data-i18n-aria-label="clear" aria-label="Clear search">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 10.6 4.95-4.95 1.4 1.4L13.4 12l4.95 4.95-1.4 1.4L12 13.4l-4.95 4.95-1.4-1.4L10.6 12 5.65 7.05l1.4-1.4L12 10.6Z"/></svg>
-        </button>
-      </form>
-    </div>
-  </header>
-
-  <main class="wrap">
-    <section class="hero">
-      <p class="eyebrow" data-i18n="eyebrow">Instagram music · Sri Lanka</p>
-      <h2 class="hero-title"><span data-i18n="hero_1">Find the song.</span><br><em data-i18n="hero_2">Copy the code.</em></h2>
-      <p class="tagline" data-i18n="tagline">Search any song or paste a Spotify link. Tap Copy, then paste it into Instagram's music search.</p>
-    </section>
-
-    <p class="note" role="note" data-i18n="note">Not every song is available on Instagram. If one code does not work, try another version.</p>
-
-    <div id="status" class="status" role="status" aria-live="polite"></div>
-    <ul id="results" class="results" aria-label="Results"></ul>
-
-    <details class="howto">
-      <summary data-i18n="howto_title">How to use it on Instagram</summary>
-      <ol>
-        <li data-i18n="howto_1">Search for your song, or paste a Spotify track link.</li>
-        <li data-i18n="howto_2">Tap Copy on the version you want.</li>
-        <li data-i18n="howto_3">In Instagram, open the music search (Story, Reel or post), paste and search.</li>
-      </ol>
-    </details>
-  </main>
-
-  <footer class="wrap footer">
-    <p class="attribution">
-      <img id="spotify-logo" src="/spotify-logo.png" alt="Spotify" height="24" />
-      <span data-i18n="attribution">Song data and cover art provided by Spotify.</span>
-    </p>
-    <p class="disclaimer" data-i18n="disclaimer">Tunecode is not affiliated with Spotify or Instagram.</p>
-  </footer>
-
-  <!-- One result card. Filled with textContent in app.js (never innerHTML) to stay XSS-safe. -->
-  <template id="card-template">
-    <li class="card">
-      <div class="card-top">
-        <a class="cover" target="_blank" rel="noopener noreferrer">
-          <img alt="" width="96" height="96" loading="lazy" decoding="async" />
-        </a>
-        <div class="meta">
-          <h3 class="title"></h3>
-          <p class="artist"></p>
-          <p class="album"></p>
-          <ul class="chips"></ul>
+      <div class="panel library">
+        <div class="library-head">
+          <h2>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h2v18H4V3Zm5 0h2v18H9V3Zm5.2.4 1.9-.7 6 16.9-1.9.7-6-16.9Z"/></svg>
+            <span data-i18n="recent_title">Recently copied</span>
+          </h2>
+          <button type="button" class="text-btn" data-clear-history hidden data-i18n="recent_clear">Clear</button>
+        </div>
+        <ul class="history" data-history-list></ul>
+        <div class="history-empty" data-history-empty>
+          <p class="history-empty-title" data-i18n="recent_empty_title">Nothing copied yet</p>
+          <p data-i18n="recent_empty">Songs you copy will show up here, so you can copy them again fast.</p>
         </div>
       </div>
+    </aside>
+
+    <!-- ============ Main panel ============ -->
+    <main class="main" id="main">
+      <div class="main-scroll" id="main-scroll">
+        <header class="topbar">
+          <a class="brand brand-mobile" href="/" data-go-home>
+            <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+            <span class="brand-name" data-i18n="app_name">ISRC Copy</span>
+          </a>
+          <form id="search-form" class="search" role="search" autocomplete="off">
+            <label for="q" class="visually-hidden" data-i18n="search_label">Song, artist or Spotify link</label>
+            <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.95 12.07l4.24 4.24-1.42 1.42-4.24-4.24A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>
+            <input id="q" name="q" type="search" inputmode="search" enterkeyhint="search"
+                   autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200"
+                   data-i18n-placeholder="search_placeholder" placeholder="What do you want to post?" />
+            <kbd class="kbd" aria-hidden="true">/</kbd>
+            <button id="clear" class="clear" type="button" hidden data-i18n-aria-label="clear" aria-label="Clear search">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 10.6 4.95-4.95 1.4 1.4L13.4 12l4.95 4.95-1.4 1.4L12 13.4l-4.95 4.95-1.4-1.4L10.6 12 5.65 7.05l1.4-1.4L12 10.6Z"/></svg>
+            </button>
+          </form>
+        </header>
+        <div class="scroll-sentinel" id="scroll-sentinel" aria-hidden="true"></div>
+
+        <div class="content">
+          <!-- Idle / home view -->
+          <section class="hero" id="hero">
+            <p class="eyebrow" data-i18n="eyebrow">Instagram music · Sri Lanka</p>
+            <h1 class="hero-title"><span data-i18n="hero_1">Find the song.</span> <em data-i18n="hero_2">Copy the code.</em></h1>
+            <p class="tagline" data-i18n="tagline">Search any song or paste a Spotify link. Tap Copy, then paste it into Instagram's music search.</p>
+
+            <div class="try">
+              <span class="try-label" data-i18n="try_label">Try</span>
+              <button type="button" class="try-chip" data-try="Flowers Miley Cyrus">Flowers</button>
+              <button type="button" class="try-chip" data-try="Blinding Lights">Blinding Lights</button>
+              <button type="button" class="try-chip" data-try="Yohani">Yohani</button>
+              <button type="button" class="try-chip" data-try="Bathiya and Santhush">Bathiya &amp; Santhush</button>
+            </div>
+
+            <ol class="steps" id="how" aria-label="How it works">
+              <li class="step">
+                <span class="step-num">1</span>
+                <h3 data-i18n="step1_title">Search</h3>
+                <p data-i18n="step1_text">Type a song or artist, or paste a Spotify track link.</p>
+              </li>
+              <li class="step">
+                <span class="step-num">2</span>
+                <h3 data-i18n="step2_title">Copy</h3>
+                <p data-i18n="step2_text">Tap Copy. You get isrc:CODE, ready to paste.</p>
+              </li>
+              <li class="step">
+                <span class="step-num">3</span>
+                <h3 data-i18n="step3_title">Paste in Instagram</h3>
+                <p data-i18n="step3_text">Open music search in a Story, Reel or post and paste.</p>
+              </li>
+            </ol>
+
+            <section class="recent-mobile" aria-labelledby="recent-mobile-title">
+              <div class="section-head">
+                <h2 id="recent-mobile-title" data-i18n="recent_title">Recently copied</h2>
+                <button type="button" class="text-btn" data-clear-history hidden data-i18n="recent_clear">Clear</button>
+              </div>
+              <ul class="history" data-history-list></ul>
+            </section>
+          </section>
+
+          <p class="note" role="note">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-1 9v6h2v-6h-2Zm0-4v2h2V7h-2Z"/></svg>
+            <span data-i18n="note">Not every song is available on Instagram. If one code does not work, try another version.</span>
+          </p>
+
+          <div id="status" class="status" role="status" aria-live="polite"></div>
+
+          <!-- Results view -->
+          <section class="results" id="results" hidden aria-label="Results">
+            <div class="results-grid">
+              <div class="top-col">
+                <h2 class="section-title" id="top-title" data-i18n="top_result">Top result</h2>
+                <div id="top-result"></div>
+              </div>
+              <div class="versions-col">
+                <h2 class="section-title" id="versions-title" data-i18n="other_versions">Other versions</h2>
+                <div class="list-head" aria-hidden="true">
+                  <span>#</span><span></span><span data-i18n="col_title">Title</span><span data-i18n="col_album">Album</span><span data-i18n="col_isrc">ISRC</span><span></span>
+                </div>
+                <ul class="track-list" id="versions"></ul>
+              </div>
+            </div>
+          </section>
+
+          <footer class="footer">
+            <p class="attribution">
+              <img id="spotify-logo" src="/spotify-logo.png" alt="Spotify" height="24" />
+              <span data-i18n="attribution">Song data and cover art provided by Spotify.</span>
+            </p>
+            <p data-i18n="disclaimer">ISRC Copy is not affiliated with Spotify or Instagram.</p>
+          </footer>
+        </div>
+      </div>
+    </main>
+
+    <!-- ============ Song preview (official Spotify Embed) ============ -->
+    <section class="preview-dock" id="preview-dock" hidden aria-label="Song preview">
+      <div class="dock-head">
+        <span class="dock-label"><span class="eq live" aria-hidden="true"><i></i><i></i><i></i></span><span data-i18n="preview_title">Preview</span></span>
+        <span class="dock-hint" data-i18n="preview_hint">Short preview · full song if you're logged in to Spotify</span>
+        <button type="button" class="icon-btn" id="preview-close" data-i18n-aria-label="close_preview" aria-label="Close preview">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 10.6 4.95-4.95 1.4 1.4L13.4 12l4.95 4.95-1.4 1.4L12 13.4l-4.95 4.95-1.4-1.4L10.6 12 5.65 7.05l1.4-1.4L12 10.6Z"/></svg>
+        </button>
+      </div>
+      <div class="dock-embed" id="preview-embed"></div>
+    </section>
+
+    <!-- ============ "Now copied" bar ============ -->
+    <div class="player" id="player" hidden aria-label="Last copied song">
+      <div class="player-left">
+        <span class="player-cover"><img alt="" width="56" height="56" /></span>
+        <div class="player-info">
+          <p class="player-title"></p>
+          <p class="player-artist"></p>
+        </div>
+      </div>
+      <div class="player-center" data-card>
+        <code class="code player-code"></code>
+        <button type="button" class="copy-btn sm" data-copy-key="p">
+          <svg class="icon-copy" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v11h-2V5H8V3Zm-3 4h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm0 2v11h11V9H5Z"/></svg>
+          <svg class="icon-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 16.2-4.2-4.2-1.4 1.4 5.6 5.6 11-11-1.4-1.4-9.6 9.6Z"/></svg>
+          <span class="copy-label" data-i18n="copy_again">Copy again</span>
+        </button>
+      </div>
+      <div class="player-right">
+        <p class="player-hint" data-i18n="player_hint">Paste it in Instagram's music search</p>
+        <button type="button" class="icon-btn" id="player-close" data-i18n-aria-label="dismiss" aria-label="Dismiss">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 10.6 4.95-4.95 1.4 1.4L13.4 12l4.95 4.95-1.4 1.4L12 13.4l-4.95 4.95-1.4-1.4L10.6 12 5.65 7.05l1.4-1.4L12 10.6Z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Templates (filled with textContent in app.js — XSS-safe) ============ -->
+  <template id="top-template">
+    <article class="top-card" data-card>
+      <div class="top-cover">
+        <img alt="" width="128" height="128" decoding="async" />
+        <button type="button" class="play-btn play-lg">
+          <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14Z"/></svg>
+          <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h3.5v16H7V4Zm6.5 0H17v16h-3.5V4Z"/></svg>
+          <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+        </button>
+      </div>
+      <h3 class="top-title"><a class="title-link" target="_blank" rel="noopener noreferrer"></a></h3>
+      <p class="top-meta"><span class="artist"></span><span class="dot">•</span><span class="album"></span></p>
+      <ul class="chips"></ul>
       <div class="code-row">
         <span class="code-label" data-i18n="isrc_label">ISRC</span>
         <code class="code"></code>
       </div>
-      <button class="copy-btn" type="button">
+      <button class="copy-btn lg" type="button">
         <svg class="icon-copy" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v11h-2V5H8V3Zm-3 4h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm0 2v11h11V9H5Z"/></svg>
         <svg class="icon-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 16.2-4.2-4.2-1.4 1.4 5.6 5.6 11-11-1.4-1.4-9.6 9.6Z"/></svg>
         <span class="copy-label"></span>
       </button>
       <a class="spotify-link" target="_blank" rel="noopener noreferrer"></a>
+    </article>
+  </template>
+
+  <template id="row-template">
+    <li class="row" data-card>
+      <span class="row-num"></span>
+      <div class="row-cover">
+        <img alt="" width="48" height="48" loading="lazy" decoding="async" />
+        <button type="button" class="play-btn play-sm">
+          <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14Z"/></svg>
+          <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h3.5v16H7V4Zm6.5 0H17v16h-3.5V4Z"/></svg>
+          <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+        </button>
+      </div>
+      <div class="row-info">
+        <a class="row-title title-link" target="_blank" rel="noopener noreferrer"></a>
+        <p class="row-sub"><span class="row-tags"></span><span class="artist"></span></p>
+        <code class="code code-inline"></code>
+      </div>
+      <span class="row-album"></span>
+      <code class="code code-col"></code>
+      <button class="copy-btn sm" type="button">
+        <svg class="icon-copy" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v11h-2V5H8V3Zm-3 4h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm0 2v11h11V9H5Z"/></svg>
+        <svg class="icon-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 16.2-4.2-4.2-1.4 1.4 5.6 5.6 11-11-1.4-1.4-9.6 9.6Z"/></svg>
+        <span class="copy-label"></span>
+      </button>
+    </li>
+  </template>
+
+  <template id="history-template">
+    <li>
+      <button type="button" class="history-item">
+        <span class="history-cover"><img alt="" width="48" height="48" loading="lazy" decoding="async" /></span>
+        <span class="history-text">
+          <span class="history-title"></span>
+          <span class="history-sub"></span>
+        </span>
+        <svg class="history-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v11h-2V5H8V3Zm-3 4h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm0 2v11h11V9H5Z"/></svg>
+      </button>
     </li>
   </template>
 </body>
